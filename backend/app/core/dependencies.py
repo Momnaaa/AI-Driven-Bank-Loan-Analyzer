@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.db.session import get_db
 from backend.app.core.security import decode_access_token
+from backend.app.services.role_service import has_permission
 
 security = HTTPBearer()
 
@@ -50,3 +51,17 @@ def get_current_user(
         )
 
     return user_id
+def require_permission(permission_code: str):
+    def permission_checker(
+        user_id: int = Depends(get_current_user),
+        db: Session = Depends(get_db)
+    ):
+        if not has_permission(db, user_id, permission_code):
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have permission to perform this action"
+            )
+
+        return user_id
+
+    return permission_checker
