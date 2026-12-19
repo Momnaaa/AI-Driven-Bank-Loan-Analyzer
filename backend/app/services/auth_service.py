@@ -1,3 +1,4 @@
+
 import hashlib
 from datetime import datetime, timedelta, timezone
 
@@ -29,18 +30,32 @@ def login_user(db: Session, email: str, password: str):
 
     now = datetime.now(timezone.utc)
     locked_until = result["locked_until"]
+    attempts = result["failed_login_attempts"]
 
     if locked_until and locked_until > now:
         return None, "Account is temporarily locked"
 
+    if locked_until and locked_until <= now:
+        attempts = 0
+
+        db.execute(
+            text("""
+                UPDATE users
+                SET failed_login_attempts = 0,
+                    locked_until = NULL
+                WHERE id = :user_id
+            """),
+            {"user_id": result["id"]}
+        )
+
     if not verify_password(password, result["password_hash"]):
-        attempts = result["failed_login_attempts"] + 1
+        attempts += 1
 
         if attempts >= 5:
             db.execute(
                 text("""
                     UPDATE users
-                    SET failed_login_attempts = 0,
+                    SET failed_login_attempts = 5,
                         locked_until = :locked_until
                     WHERE id = :user_id
                 """),
@@ -56,7 +71,10 @@ def login_user(db: Session, email: str, password: str):
                     SET failed_login_attempts = :attempts
                     WHERE id = :user_id
                 """),
-                {"attempts": attempts, "user_id": result["id"]}
+                {
+                    "attempts": attempts,
+                    "user_id": result["id"]
+                }
             )
 
         db.commit()
